@@ -25,6 +25,7 @@ import BillingAndQuotas from "@/components/billing/BillingAndQuotas";
 import DeveloperIntegrations from "@/components/integrations/DeveloperIntegrations";
 import DisasterRecoveryConsole from "@/components/dr/DisasterRecoveryConsole";
 import ComplianceAuditConsole from "@/components/compliance/ComplianceAuditConsole";
+import MultiAgentStudio from "@/components/orchestration/MultiAgentStudio";
 import {
   Layers,
   Building2,
@@ -37,6 +38,7 @@ import {
   KeyRound,
   ShieldAlert,
   FileCheck2,
+  Network,
   Wifi,
   WifiOff,
 } from "lucide-react";
@@ -46,6 +48,7 @@ type TabKey =
   | "workflow"
   | "knowledge"
   | "playground"
+  | "orchestration"
   | "traces"
   | "billing"
   | "integrations"
@@ -267,6 +270,7 @@ export default function AgentSphereDashboard() {
     { key: "workflow", label: "Workflow Canvas", icon: <GitBranch className="w-4 h-4" /> },
     { key: "knowledge", label: "Knowledge Base", icon: <Database className="w-4 h-4" /> },
     { key: "playground", label: "Playground & Eval Studio", icon: <Sparkles className="w-4 h-4" /> },
+    { key: "orchestration", label: "Multi-Agent Studio", icon: <Network className="w-4 h-4" /> },
     { key: "traces", label: "Usage & Execution Traces", icon: <Activity className="w-4 h-4" /> },
     { key: "billing", label: "Billing & Quotas", icon: <CreditCard className="w-4 h-4" /> },
     { key: "integrations", label: "API Keys & Webhooks", icon: <KeyRound className="w-4 h-4" /> },
@@ -378,6 +382,13 @@ export default function AgentSphereDashboard() {
             agent={activeAgent}
             backendOnline={backendOnline}
             onNewExecutionTrace={handleNewExecutionTrace}
+          />
+        )}
+        {activeTab === "orchestration" && (
+          <MultiAgentStudio
+            tenantId={selectedTenantId}
+            tenantName={activeTenant.name}
+            backendOnline={backendOnline}
           />
         )}
         {activeTab === "traces" && (
