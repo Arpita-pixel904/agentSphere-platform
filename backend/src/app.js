@@ -2,42 +2,62 @@ import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 
+import { requestTracer } from "./middleware/observability.js";
+import { createTenantRateLimiter } from "./middleware/rateLimiter.js";
+
 import tenantRoutes from "./routes/tenants.js";
 import agentRoutes from "./routes/agents.js";
 import workflowRoutes from "./routes/workflows.js";
 import knowledgeRoutes from "./routes/knowledge.js";
 import executionRoutes from "./routes/executions.js";
+import metricsRoutes from "./routes/metrics.js";
 
 const app = express();
 
+app.disable("x-powered-by");
 app.use(helmet());
 app.use(
   cors({
     origin: process.env.CORS_ORIGIN || "*",
+    exposedHeaders: ["X-Request-Id", "X-RateLimit-Limit", "X-RateLimit-Remaining"],
   })
 );
 app.use(express.json({ limit: "1mb" }));
+app.use(requestTracer);
+app.use("/api/v1", createTenantRateLimiter());
 
 app.get("/api/v1/health", (_req, res) => {
   res.json({
     status: "ok",
     service: "agentsphere-backend",
+    version: "1.2.0",
     timestamp: new Date().toISOString(),
   });
 });
 
+app.use("/api/v1/metrics", metricsRoutes);
 app.use("/api/v1/tenants", tenantRoutes);
 app.use("/api/v1/agents", agentRoutes);
 app.use("/api/v1/workflows", workflowRoutes);
 app.use("/api/v1/knowledge", knowledgeRoutes);
 app.use("/api/v1/executions", executionRoutes);
 
+// 404 Fallback for unknown API paths
+app.use((req, res) => {
+  res.status(404).json({
+    error: "ROUTE_NOT_FOUND",
+    message: `No route matches ${req.method} ${req.originalUrl}`,
+    requestId: req.requestId,
+  });
+});
+
 // Centralized Error Handler
-app.use((err, _req, res, _next) => {
+app.use((err, req, res, _next) => {
   const status = err.statusCode || 500;
   res.status(status).json({
     error: err.code || "INTERNAL_SERVER_ERROR",
     message: err.message || "Unexpected server error",
+    requestId: req.requestId,
   });
 });
 
