@@ -19,6 +19,7 @@ import AgentBuilder from "@/components/agent/AgentBuilder";
 import WorkflowCanvas from "@/components/workflow/WorkflowCanvas";
 import KnowledgeManager from "@/components/knowledge/KnowledgeManager";
 import UsageAndTraces from "@/components/dashboard/UsageAndTraces";
+import PlaygroundAndEval from "@/components/playground/PlaygroundAndEval";
 import {
   Layers,
   Building2,
@@ -26,11 +27,12 @@ import {
   GitBranch,
   Database,
   Activity,
+  Sparkles,
   Wifi,
   WifiOff,
 } from "lucide-react";
 
-type TabKey = "builder" | "workflow" | "knowledge" | "traces";
+type TabKey = "builder" | "workflow" | "knowledge" | "playground" | "traces";
 
 export default function AgentSphereDashboard() {
   const [selectedTenantId, setSelectedTenantId] = useState<string>(INITIAL_TENANTS[0].id);
@@ -231,10 +233,15 @@ export default function AgentSphereDashboard() {
     );
   };
 
+  const handleNewExecutionTrace = (trace: ExecutionTrace) => {
+    setTraces((prev) => [trace, ...prev]);
+  };
+
   const navItems: { key: TabKey; label: string; icon: React.ReactNode }[] = [
     { key: "builder", label: "Agent & Prompt Builder", icon: <Bot className="w-4 h-4" /> },
     { key: "workflow", label: "Workflow Canvas", icon: <GitBranch className="w-4 h-4" /> },
     { key: "knowledge", label: "Knowledge Base", icon: <Database className="w-4 h-4" /> },
+    { key: "playground", label: "Playground & Eval Studio", icon: <Sparkles className="w-4 h-4" /> },
     { key: "traces", label: "Usage & Execution Traces", icon: <Activity className="w-4 h-4" /> },
   ];
 
@@ -254,7 +261,6 @@ export default function AgentSphereDashboard() {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            {/* API Connection Indicator */}
             <span
               className={`inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full border ${
                 backendOnline
@@ -334,6 +340,15 @@ export default function AgentSphereDashboard() {
             tenantName={activeTenant.name}
             documents={tenantDocs}
             onUploadDocument={handleUploadDocument}
+          />
+        )}
+        {activeTab === "playground" && (
+          <PlaygroundAndEval
+            tenantId={selectedTenantId}
+            tenantName={activeTenant.name}
+            agent={activeAgent}
+            backendOnline={backendOnline}
+            onNewExecutionTrace={handleNewExecutionTrace}
           />
         )}
         {activeTab === "traces" && (
