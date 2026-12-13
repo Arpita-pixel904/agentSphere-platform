@@ -22,6 +22,8 @@ import KnowledgeManager from "@/components/knowledge/KnowledgeManager";
 import UsageAndTraces from "@/components/dashboard/UsageAndTraces";
 import PlaygroundAndEval from "@/components/playground/PlaygroundAndEval";
 import BillingAndQuotas from "@/components/billing/BillingAndQuotas";
+import DeveloperIntegrations from "@/components/integrations/DeveloperIntegrations";
+import DisasterRecoveryConsole from "@/components/dr/DisasterRecoveryConsole";
 import {
   Layers,
   Building2,
@@ -31,11 +33,21 @@ import {
   Activity,
   Sparkles,
   CreditCard,
+  KeyRound,
+  ShieldAlert,
   Wifi,
   WifiOff,
 } from "lucide-react";
 
-type TabKey = "builder" | "workflow" | "knowledge" | "playground" | "traces" | "billing";
+type TabKey =
+  | "builder"
+  | "workflow"
+  | "knowledge"
+  | "playground"
+  | "traces"
+  | "billing"
+  | "integrations"
+  | "dr";
 
 export default function AgentSphereDashboard() {
   const [tenants, setTenants] = useState<Tenant[]>(INITIAL_TENANTS);
@@ -254,6 +266,8 @@ export default function AgentSphereDashboard() {
     { key: "playground", label: "Playground & Eval Studio", icon: <Sparkles className="w-4 h-4" /> },
     { key: "traces", label: "Usage & Execution Traces", icon: <Activity className="w-4 h-4" /> },
     { key: "billing", label: "Billing & Quotas", icon: <CreditCard className="w-4 h-4" /> },
+    { key: "integrations", label: "API Keys & Webhooks", icon: <KeyRound className="w-4 h-4" /> },
+    { key: "dr", label: "DR & Failover", icon: <ShieldAlert className="w-4 h-4" /> },
   ];
 
   return (
@@ -374,6 +388,20 @@ export default function AgentSphereDashboard() {
             tenant={activeTenant}
             backendOnline={backendOnline}
             onPlanUpdated={handlePlanUpdated}
+          />
+        )}
+        {activeTab === "integrations" && (
+          <DeveloperIntegrations
+            tenantId={selectedTenantId}
+            tenantName={activeTenant.name}
+            backendOnline={backendOnline}
+          />
+        )}
+        {activeTab === "dr" && (
+          <DisasterRecoveryConsole
+            tenantId={selectedTenantId}
+            tenantName={activeTenant.name}
+            backendOnline={backendOnline}
           />
         )}
       </main>
