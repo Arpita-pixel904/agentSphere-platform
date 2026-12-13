@@ -24,6 +24,7 @@ import PlaygroundAndEval from "@/components/playground/PlaygroundAndEval";
 import BillingAndQuotas from "@/components/billing/BillingAndQuotas";
 import DeveloperIntegrations from "@/components/integrations/DeveloperIntegrations";
 import DisasterRecoveryConsole from "@/components/dr/DisasterRecoveryConsole";
+import ComplianceAuditConsole from "@/components/compliance/ComplianceAuditConsole";
 import {
   Layers,
   Building2,
@@ -35,6 +36,7 @@ import {
   CreditCard,
   KeyRound,
   ShieldAlert,
+  FileCheck2,
   Wifi,
   WifiOff,
 } from "lucide-react";
@@ -47,7 +49,8 @@ type TabKey =
   | "traces"
   | "billing"
   | "integrations"
-  | "dr";
+  | "dr"
+  | "compliance";
 
 export default function AgentSphereDashboard() {
   const [tenants, setTenants] = useState<Tenant[]>(INITIAL_TENANTS);
@@ -268,6 +271,7 @@ export default function AgentSphereDashboard() {
     { key: "billing", label: "Billing & Quotas", icon: <CreditCard className="w-4 h-4" /> },
     { key: "integrations", label: "API Keys & Webhooks", icon: <KeyRound className="w-4 h-4" /> },
     { key: "dr", label: "DR & Failover", icon: <ShieldAlert className="w-4 h-4" /> },
+    { key: "compliance", label: "Compliance & Audit", icon: <FileCheck2 className="w-4 h-4" /> },
   ];
 
   return (
@@ -399,6 +403,13 @@ export default function AgentSphereDashboard() {
         )}
         {activeTab === "dr" && (
           <DisasterRecoveryConsole
+            tenantId={selectedTenantId}
+            tenantName={activeTenant.name}
+            backendOnline={backendOnline}
+          />
+        )}
+        {activeTab === "compliance" && (
+          <ComplianceAuditConsole
             tenantId={selectedTenantId}
             tenantName={activeTenant.name}
             backendOnline={backendOnline}

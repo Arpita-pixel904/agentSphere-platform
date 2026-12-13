@@ -16,6 +16,7 @@ import promptRoutes from "./routes/prompts.js";
 import billingRoutes from "./routes/billing.js";
 import integrationRoutes from "./routes/integrations.js";
 import drRoutes from "./routes/dr.js";
+import complianceRoutes from "./routes/compliance.js";
 
 const app = express();
 
@@ -35,7 +36,7 @@ app.get("/api/v1/health", (_req, res) => {
   res.json({
     status: "ok",
     service: "agentsphere-backend",
-    version: "1.7.0",
+    version: "1.8.0",
     timestamp: new Date().toISOString(),
   });
 });
@@ -46,6 +47,7 @@ app.use("/api/v1/prompts", promptRoutes);
 app.use("/api/v1/billing", billingRoutes);
 app.use("/api/v1/integrations", integrationRoutes);
 app.use("/api/v1/dr", drRoutes);
+app.use("/api/v1/compliance", complianceRoutes);
 app.use("/api/v1/tenants", tenantRoutes);
 app.use("/api/v1/agents", agentRoutes);
 app.use("/api/v1/workflows", workflowRoutes);
