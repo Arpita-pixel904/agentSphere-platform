@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   INITIAL_AGENTS,
   INITIAL_KNOWLEDGE,
@@ -14,23 +14,86 @@ import {
   KnowledgeDocument,
   WorkflowStep,
 } from "@/types/agentsphere";
+import { apiRequest, checkBackendHealth } from "@/lib/api/client";
 import AgentBuilder from "@/components/agent/AgentBuilder";
 import WorkflowCanvas from "@/components/workflow/WorkflowCanvas";
 import KnowledgeManager from "@/components/knowledge/KnowledgeManager";
 import UsageAndTraces from "@/components/dashboard/UsageAndTraces";
-import { Layers, Building2, Bot, GitBranch, Database, Activity } from "lucide-react";
+import {
+  Layers,
+  Building2,
+  Bot,
+  GitBranch,
+  Database,
+  Activity,
+  Wifi,
+  WifiOff,
+} from "lucide-react";
 
 type TabKey = "builder" | "workflow" | "knowledge" | "traces";
 
 export default function AgentSphereDashboard() {
   const [selectedTenantId, setSelectedTenantId] = useState<string>(INITIAL_TENANTS[0].id);
   const [activeTab, setActiveTab] = useState<TabKey>("builder");
+  const [backendOnline, setBackendOnline] = useState<boolean>(false);
+
   const [agents, setAgents] = useState<AgentConfig[]>(INITIAL_AGENTS);
   const [workflows, setWorkflows] =
     useState<Record<string, WorkflowStep[]>>(INITIAL_WORKFLOW_STEPS);
   const [knowledgeDocs, setKnowledgeDocs] =
     useState<KnowledgeDocument[]>(INITIAL_KNOWLEDGE);
   const [traces, setTraces] = useState<ExecutionTrace[]>(INITIAL_TRACES);
+
+  useEffect(() => {
+    let mounted = true;
+    checkBackendHealth().then((ok) => {
+      if (mounted) setBackendOnline(ok);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!backendOnline) return;
+
+    async function syncTenantData() {
+      try {
+        const [agentsRes, docsRes, execRes] = await Promise.all([
+          apiRequest<{ agents: AgentConfig[] }>("/agents", { tenantId: selectedTenantId }),
+          apiRequest<{ documents: KnowledgeDocument[] }>("/knowledge", {
+            tenantId: selectedTenantId,
+          }),
+          apiRequest<{ executions: ExecutionTrace[] }>("/executions", {
+            tenantId: selectedTenantId,
+          }),
+        ]);
+
+        if (agentsRes.agents?.length) {
+          setAgents((prev) => [
+            ...prev.filter((a) => a.tenantId !== selectedTenantId),
+            ...agentsRes.agents,
+          ]);
+        }
+        if (docsRes.documents) {
+          setKnowledgeDocs((prev) => [
+            ...prev.filter((d) => d.tenantId !== selectedTenantId),
+            ...docsRes.documents,
+          ]);
+        }
+        if (execRes.executions) {
+          setTraces((prev) => [
+            ...prev.filter((t) => t.tenantId !== selectedTenantId),
+            ...execRes.executions,
+          ]);
+        }
+      } catch {
+        // Keep local resilient state if transient network error occurs
+      }
+    }
+
+    syncTenantData();
+  }, [backendOnline, selectedTenantId]);
 
   const activeTenant =
     INITIAL_TENANTS.find((t) => t.id === selectedTenantId) || INITIAL_TENANTS[0];
@@ -42,8 +105,33 @@ export default function AgentSphereDashboard() {
   const tenantDocs = knowledgeDocs.filter((d) => d.tenantId === selectedTenantId);
   const tenantTraces = traces.filter((t) => t.tenantId === selectedTenantId);
 
-  const handleSaveAgent = (updated: AgentConfig) => {
+  const handleSaveAgent = async (updated: AgentConfig) => {
     setAgents((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
+
+    if (backendOnline) {
+      try {
+        const res = await apiRequest<{ agent: AgentConfig }>(`/agents/${updated.id}`, {
+          method: "PATCH",
+          tenantId: selectedTenantId,
+          role: "admin",
+          body: {
+            name: updated.name,
+            role: updated.role,
+            model: updated.model,
+            temperature: updated.temperature,
+            maxTokens: updated.maxTokens,
+            systemPrompt: updated.systemPrompt,
+            enabledTools: updated.enabledTools,
+            approvalRequired: updated.approvalRequired,
+          },
+        });
+        if (res.agent) {
+          setAgents((prev) => prev.map((a) => (a.id === res.agent.id ? res.agent : a)));
+        }
+      } catch {
+        // Local optimistic update preserved
+      }
+    }
   };
 
   const handleAddWorkflowStep = (stepInput: Omit<WorkflowStep, "id" | "order">) => {
@@ -65,7 +153,24 @@ export default function AgentSphereDashboard() {
     }));
   };
 
-  const handleUploadDocument = (fileName: string, sizeKb: number) => {
+  const handleUploadDocument = async (fileName: string, sizeKb: number) => {
+    if (backendOnline) {
+      try {
+        const res = await apiRequest<{ document: KnowledgeDocument }>("/knowledge", {
+          method: "POST",
+          tenantId: selectedTenantId,
+          role: "admin",
+          body: { fileName, sizeKb },
+        });
+        if (res.document) {
+          setKnowledgeDocs((prev) => [res.document, ...prev]);
+          return;
+        }
+      } catch {
+        // Fallback to local state
+      }
+    }
+
     const ext = fileName.split(".").pop()?.toUpperCase() || "TXT";
     const fileType =
       ext === "PDF" || ext === "CSV" || ext === "TXT" ? ext : "Markdown";
@@ -78,12 +183,33 @@ export default function AgentSphereDashboard() {
       sizeKb,
       chunksCount: Math.max(4, Math.ceil(sizeKb / 28)),
       status: "Indexed",
-      uploadedAt: "2026-12-13 22:35 IST",
+      uploadedAt: new Date().toISOString(),
     };
     setKnowledgeDocs((prev) => [newDoc, ...prev]);
   };
 
-  const handleApproveTrace = (traceId: string) => {
+  const handleApproveTrace = async (traceId: string) => {
+    if (backendOnline) {
+      try {
+        const res = await apiRequest<{ execution: ExecutionTrace }>(
+          `/executions/${traceId}/approve`,
+          {
+            method: "POST",
+            tenantId: selectedTenantId,
+            role: "admin",
+          }
+        );
+        if (res.execution) {
+          setTraces((prev) =>
+            prev.map((t) => (t.id === traceId ? res.execution : t))
+          );
+          return;
+        }
+      } catch {
+        // Fallback to local state
+      }
+    }
+
     setTraces((prev) =>
       prev.map((t) =>
         t.id === traceId
@@ -127,24 +253,47 @@ export default function AgentSphereDashboard() {
             </div>
           </div>
 
-          {/* Tenant Isolation Switcher */}
-          <div className="flex items-center gap-3 bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2">
-            <Building2 className="w-4 h-4 text-indigo-400" />
-            <label htmlFor="tenant-select" className="text-xs text-slate-400">
-              Active Tenant:
-            </label>
-            <select
-              id="tenant-select"
-              value={selectedTenantId}
-              onChange={(e) => setSelectedTenantId(e.target.value)}
-              className="bg-transparent text-sm font-medium text-white focus:outline-none"
+          <div className="flex flex-wrap items-center gap-3">
+            {/* API Connection Indicator */}
+            <span
+              className={`inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full border ${
+                backendOnline
+                  ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
+                  : "bg-slate-950 border-slate-800 text-slate-400"
+              }`}
             >
-              {INITIAL_TENANTS.map((tenant) => (
-                <option key={tenant.id} value={tenant.id} className="bg-slate-900">
-                  {tenant.name} ({tenant.plan})
-                </option>
-              ))}
-            </select>
+              {backendOnline ? (
+                <>
+                  <Wifi className="w-3.5 h-3.5" />
+                  Backend API Connected
+                </>
+              ) : (
+                <>
+                  <WifiOff className="w-3.5 h-3.5" />
+                  Standalone Sandbox Mode
+                </>
+              )}
+            </span>
+
+            {/* Tenant Isolation Switcher */}
+            <div className="flex items-center gap-3 bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2">
+              <Building2 className="w-4 h-4 text-indigo-400" />
+              <label htmlFor="tenant-select" className="text-xs text-slate-400">
+                Active Tenant:
+              </label>
+              <select
+                id="tenant-select"
+                value={selectedTenantId}
+                onChange={(e) => setSelectedTenantId(e.target.value)}
+                className="bg-transparent text-sm font-medium text-white focus:outline-none"
+              >
+                {INITIAL_TENANTS.map((tenant) => (
+                  <option key={tenant.id} value={tenant.id} className="bg-slate-900">
+                    {tenant.name} ({tenant.plan})
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
         </div>
 
