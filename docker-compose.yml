@@ -7,16 +7,125 @@ services:
       POSTGRES_USER: agentsphere
       POSTGRES_PASSWORD: agentsphere_dev_password
       POSTGRES_DB: agentsphere_db
-    ports:
-      - "5432:5432"
     volumes:
       - agentsphere_pgdata:/var/lib/postgresql/data
       - ./backend/db/migrations:/docker-entrypoint-initdb.d
+    networks:
+      - agentsphere_private
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U agentsphere -d agentsphere_db"]
       interval: 5s
       timeout: 5s
       retries: 10
 
+  redis:
+    image: redis:7-alpine
+    container_name: agentsphere-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - agentsphere_redisdata:/data
+    networks:
+      - agentsphere_private
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  inference-gateway:
+    build:
+      context: ./inference-gateway
+      dockerfile: Dockerfile
+    container_name: agentsphere-inference-gateway
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    networks:
+      - agentsphere_private
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: agentsphere-backend
+    restart: unless-stopped
+    environment:
+      PORT: 4000
+      NODE_ENV: production
+      CORS_ORIGIN: http://localhost:3000
+      DATABASE_URL: postgresql://agentsphere:agentsphere_dev_password@postgres:5432/agentsphere_db
+      REDIS_URL: redis://redis:6379
+      INFERENCE_GATEWAY_URL: http://inference-gateway:8000
+    ports:
+      - "4000:4000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      inference-gateway:
+        condition: service_healthy
+    networks:
+      - agentsphere_private
+      - agentsphere_public
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:4000/api/v1/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: agentsphere-worker
+    restart: unless-stopped
+    command: ["node", "src/workers/executionWorker.js"]
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://agentsphere:agentsphere_dev_password@postgres:5432/agentsphere_db
+      REDIS_URL: redis://redis:6379
+      INFERENCE_GATEWAY_URL: http://inference-gateway:8000
+      WORKER_POLL_INTERVAL_MS: 15000
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      inference-gateway:
+        condition: service_healthy
+    networks:
+      - agentsphere_private
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_BASE_URL: http://localhost:4000/api/v1
+    container_name: agentsphere-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - agentsphere_public
+
+networks:
+  agentsphere_private:
+    driver: bridge
+    internal: true
+  agentsphere_public:
+    driver: bridge
+
 volumes:
   agentsphere_pgdata:
+  agentsphere_redisdata:

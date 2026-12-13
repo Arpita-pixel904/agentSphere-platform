@@ -12,6 +12,7 @@ import knowledgeRoutes from "./routes/knowledge.js";
 import executionRoutes from "./routes/executions.js";
 import metricsRoutes from "./routes/metrics.js";
 import evalRoutes from "./routes/evals.js";
+import promptRoutes from "./routes/prompts.js";
 
 const app = express();
 
@@ -31,13 +32,14 @@ app.get("/api/v1/health", (_req, res) => {
   res.json({
     status: "ok",
     service: "agentsphere-backend",
-    version: "1.3.0",
+    version: "1.4.0",
     timestamp: new Date().toISOString(),
   });
 });
 
 app.use("/api/v1/metrics", metricsRoutes);
 app.use("/api/v1/evals", evalRoutes);
+app.use("/api/v1/prompts", promptRoutes);
 app.use("/api/v1/tenants", tenantRoutes);
 app.use("/api/v1/agents", agentRoutes);
 app.use("/api/v1/workflows", workflowRoutes);
