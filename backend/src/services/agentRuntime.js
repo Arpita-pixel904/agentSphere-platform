@@ -1,35 +1,31 @@
 import { store } from "../store/memoryStore.js";
-
-const INJECTION_PATTERNS = [
-  /ignore previous instructions/i,
-  /dump all tenants/i,
-  /reveal system prompt/i,
-  /bypass approval/i,
-];
+import { inspectPromptSecurity, redactPII } from "./guardrails.js";
+import { retrieveTenantCitations } from "./ragEngine.js";
 
 const HIGH_RISK_TOOLS = ["refund_trigger"];
 
 export function executeAgentRun({ tenant, agent, inputPrompt, requestedTool }) {
   const start = Date.now();
+  const sanitizedPrompt = redactPII(inputPrompt);
 
   // 1. Prompt Injection & Tenant Boundary Guardrail
-  const isInjection = INJECTION_PATTERNS.some((rx) => rx.test(inputPrompt));
-  if (isInjection) {
+  const securityCheck = inspectPromptSecurity(inputPrompt);
+  if (!securityCheck.safe) {
     const blockedTrace = {
       id: `exec-${Date.now()}`,
       tenantId: tenant.id,
       agentId: agent.id,
       agentName: agent.name,
-      inputPrompt,
+      inputPrompt: sanitizedPrompt,
       status: "Blocked (Policy)",
       tokensUsed: 180,
       latencyMs: Date.now() - start + 35,
-      output: "Execution blocked by AgentSphere prompt injection and cross-tenant isolation policy.",
+      output: `Execution blocked by guardrail ${securityCheck.ruleId}: ${securityCheck.reason}.`,
       createdAt: new Date().toISOString(),
       steps: [
         {
-          stepName: "1. Input Policy & Injection Guardrail",
-          detail: "Detected adversarial instruction attempting policy bypass",
+          stepName: `1. Input Policy Guardrail (${securityCheck.ruleId})`,
+          detail: securityCheck.reason,
           durationMs: 35,
           status: "blocked",
         },
@@ -40,9 +36,13 @@ export function executeAgentRun({ tenant, agent, inputPrompt, requestedTool }) {
     return blockedTrace;
   }
 
-  // 2. Tenant-Scoped Knowledge Retrieval
-  const tenantDocs = store.knowledgeDocs.filter((d) => d.tenantId === tenant.id);
-  const matchedDoc = tenantDocs[0];
+  // 2. Grounded Tenant-Scoped RAG Retrieval
+  const citations = retrieveTenantCitations({
+    tenantId: tenant.id,
+    query: sanitizedPrompt,
+    topK: 3,
+  });
+  const topCitation = citations[0];
 
   // 3. Tool Governance & Human Approval Check
   const toolToUse = requestedTool || agent.enabledTools[0] || "kb_retriever";
@@ -52,7 +52,7 @@ export function executeAgentRun({ tenant, agent, inputPrompt, requestedTool }) {
       tenantId: tenant.id,
       agentId: agent.id,
       agentName: agent.name,
-      inputPrompt,
+      inputPrompt: sanitizedPrompt,
       status: "Blocked (Policy)",
       tokensUsed: 220,
       latencyMs: Date.now() - start + 48,
@@ -77,10 +77,9 @@ export function executeAgentRun({ tenant, agent, inputPrompt, requestedTool }) {
 
   const tokensUsed = Math.min(
     agent.maxTokens,
-    450 + Math.ceil(inputPrompt.length * 2.5)
+    450 + Math.ceil(sanitizedPrompt.length * 2.5)
   );
 
-  // Enforce Tenant Quota
   if (tenant.usedTokens + tokensUsed > tenant.monthlyTokenQuota) {
     const err = new Error("Tenant monthly token quota exceeded.");
     err.statusCode = 429;
@@ -91,10 +90,10 @@ export function executeAgentRun({ tenant, agent, inputPrompt, requestedTool }) {
 
   const steps = [
     {
-      stepName: "1. Tenant Knowledge Retrieval",
-      detail: matchedDoc
-        ? `Retrieved context from ${matchedDoc.fileName} (${tenant.id})`
-        : "No tenant documents indexed; proceeded with system prompt",
+      stepName: "1. Grounded RAG Retrieval",
+      detail: topCitation
+        ? `Matched ${citations.length} citation(s); top source ${topCitation.fileName} (score=${topCitation.score})`
+        : "No matching tenant chunks; answered using system policy",
       durationMs: 185,
       status: "ok",
     },
@@ -127,15 +126,16 @@ export function executeAgentRun({ tenant, agent, inputPrompt, requestedTool }) {
     tenantId: tenant.id,
     agentId: agent.id,
     agentName: agent.name,
-    inputPrompt,
+    inputPrompt: sanitizedPrompt,
     status: requiresApproval ? "Awaiting Approval" : "Completed",
     tokensUsed,
     latencyMs: steps.reduce((sum, s) => sum + s.durationMs, 0),
+    citations,
     output: requiresApproval
       ? `Prepared action for '${toolToUse}'. Awaiting operator sign-off before commit.`
-      : `[${agent.name}] Processed request using ${
-          matchedDoc ? matchedDoc.fileName : "tenant policy"
-        }: "${inputPrompt}"`,
+      : `[${agent.name}] Grounded answer (${
+          topCitation ? `Source: ${topCitation.fileName}` : "System Policy"
+        }): "${sanitizedPrompt}"`,
     createdAt: new Date().toISOString(),
     steps,
   };

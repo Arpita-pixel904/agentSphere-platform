@@ -11,6 +11,7 @@ import workflowRoutes from "./routes/workflows.js";
 import knowledgeRoutes from "./routes/knowledge.js";
 import executionRoutes from "./routes/executions.js";
 import metricsRoutes from "./routes/metrics.js";
+import evalRoutes from "./routes/evals.js";
 
 const app = express();
 
@@ -30,19 +31,19 @@ app.get("/api/v1/health", (_req, res) => {
   res.json({
     status: "ok",
     service: "agentsphere-backend",
-    version: "1.2.0",
+    version: "1.3.0",
     timestamp: new Date().toISOString(),
   });
 });
 
 app.use("/api/v1/metrics", metricsRoutes);
+app.use("/api/v1/evals", evalRoutes);
 app.use("/api/v1/tenants", tenantRoutes);
 app.use("/api/v1/agents", agentRoutes);
 app.use("/api/v1/workflows", workflowRoutes);
 app.use("/api/v1/knowledge", knowledgeRoutes);
 app.use("/api/v1/executions", executionRoutes);
 
-// 404 Fallback for unknown API paths
 app.use((req, res) => {
   res.status(404).json({
     error: "ROUTE_NOT_FOUND",
@@ -51,7 +52,6 @@ app.use((req, res) => {
   });
 });
 
-// Centralized Error Handler
 app.use((err, req, res, _next) => {
   const status = err.statusCode || 500;
   res.status(status).json({
