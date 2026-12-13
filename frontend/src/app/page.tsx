@@ -12,6 +12,7 @@ import {
   AgentConfig,
   ExecutionTrace,
   KnowledgeDocument,
+  Tenant,
   WorkflowStep,
 } from "@/types/agentsphere";
 import { apiRequest, checkBackendHealth } from "@/lib/api/client";
@@ -20,6 +21,7 @@ import WorkflowCanvas from "@/components/workflow/WorkflowCanvas";
 import KnowledgeManager from "@/components/knowledge/KnowledgeManager";
 import UsageAndTraces from "@/components/dashboard/UsageAndTraces";
 import PlaygroundAndEval from "@/components/playground/PlaygroundAndEval";
+import BillingAndQuotas from "@/components/billing/BillingAndQuotas";
 import {
   Layers,
   Building2,
@@ -28,13 +30,15 @@ import {
   Database,
   Activity,
   Sparkles,
+  CreditCard,
   Wifi,
   WifiOff,
 } from "lucide-react";
 
-type TabKey = "builder" | "workflow" | "knowledge" | "playground" | "traces";
+type TabKey = "builder" | "workflow" | "knowledge" | "playground" | "traces" | "billing";
 
 export default function AgentSphereDashboard() {
+  const [tenants, setTenants] = useState<Tenant[]>(INITIAL_TENANTS);
   const [selectedTenantId, setSelectedTenantId] = useState<string>(INITIAL_TENANTS[0].id);
   const [activeTab, setActiveTab] = useState<TabKey>("builder");
   const [backendOnline, setBackendOnline] = useState<boolean>(false);
@@ -98,7 +102,7 @@ export default function AgentSphereDashboard() {
   }, [backendOnline, selectedTenantId]);
 
   const activeTenant =
-    INITIAL_TENANTS.find((t) => t.id === selectedTenantId) || INITIAL_TENANTS[0];
+    tenants.find((t) => t.id === selectedTenantId) || tenants[0];
 
   const activeAgent =
     agents.find((a) => a.tenantId === selectedTenantId) || agents[0];
@@ -237,12 +241,19 @@ export default function AgentSphereDashboard() {
     setTraces((prev) => [trace, ...prev]);
   };
 
+  const handlePlanUpdated = (updatedTenant: Tenant) => {
+    setTenants((prev) =>
+      prev.map((t) => (t.id === updatedTenant.id ? updatedTenant : t))
+    );
+  };
+
   const navItems: { key: TabKey; label: string; icon: React.ReactNode }[] = [
     { key: "builder", label: "Agent & Prompt Builder", icon: <Bot className="w-4 h-4" /> },
     { key: "workflow", label: "Workflow Canvas", icon: <GitBranch className="w-4 h-4" /> },
     { key: "knowledge", label: "Knowledge Base", icon: <Database className="w-4 h-4" /> },
     { key: "playground", label: "Playground & Eval Studio", icon: <Sparkles className="w-4 h-4" /> },
     { key: "traces", label: "Usage & Execution Traces", icon: <Activity className="w-4 h-4" /> },
+    { key: "billing", label: "Billing & Quotas", icon: <CreditCard className="w-4 h-4" /> },
   ];
 
   return (
@@ -293,7 +304,7 @@ export default function AgentSphereDashboard() {
                 onChange={(e) => setSelectedTenantId(e.target.value)}
                 className="bg-transparent text-sm font-medium text-white focus:outline-none"
               >
-                {INITIAL_TENANTS.map((tenant) => (
+                {tenants.map((tenant) => (
                   <option key={tenant.id} value={tenant.id} className="bg-slate-900">
                     {tenant.name} ({tenant.plan})
                   </option>
@@ -356,6 +367,13 @@ export default function AgentSphereDashboard() {
             tenant={activeTenant}
             traces={tenantTraces}
             onApproveTrace={handleApproveTrace}
+          />
+        )}
+        {activeTab === "billing" && (
+          <BillingAndQuotas
+            tenant={activeTenant}
+            backendOnline={backendOnline}
+            onPlanUpdated={handlePlanUpdated}
           />
         )}
       </main>
