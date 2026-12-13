@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: agentsphere-pgvector
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: agentsphere
+      POSTGRES_PASSWORD: agentsphere_dev_password
+      POSTGRES_DB: agentsphere_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - agentsphere_pgdata:/var/lib/postgresql/data
+      - ./backend/db/migrations:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agentsphere -d agentsphere_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  agentsphere_pgdata:
